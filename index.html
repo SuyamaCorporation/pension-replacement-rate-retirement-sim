@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>年金受給額・老後資産枯渇シミュレーション</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: 'Segoe UI', Meiryo, sans-serif; }
+    input[type=range] { accent-color: #3b82f6; }
+    .result-card { transition: transform 0.2s; }
+    .result-card:hover { transform: translateY(-2px); }
+    canvas { max-width: 100%; }
+    .scenario-tab { cursor: pointer; transition: all 0.15s; }
+    .scenario-tab.active { background: #1d4ed8; color: white; }
+    table { border-collapse: collapse; }
+  </style>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen p-4 md:p-8">
+  <div class="max-w-5xl mx-auto">
+    <header class="mb-8">
+      <h1 class="text-3xl font-bold text-white mb-2">年金・老後資産枯渇シミュレーション</h1>
+      <p class="text-gray-400 text-sm">厚生年金・国民年金の概算受給額計算と老後資産の枯渇年齢をシミュレート（2024年度水準）</p>
+      <p class="text-yellow-600 text-xs mt-2">※ 概算計算です。実際の受給額は年金事務所でご確認ください。</p>
+    </header>
+
+    <!-- Scenarios -->
+    <div class="flex gap-2 mb-6 flex-wrap">
+      <div class="text-gray-400 text-sm self-center">シナリオ:</div>
+      <button class="scenario-tab active px-4 py-1.5 rounded-full text-sm bg-blue-900" data-scenario="0" aria-label="シナリオ1" aria-pressed="true">シナリオ1</button>
+      <button class="scenario-tab px-4 py-1.5 rounded-full text-sm bg-gray-800 text-gray-400" data-scenario="1" aria-label="シナリオ2" aria-pressed="false">シナリオ2</button>
+      <button class="scenario-tab px-4 py-1.5 rounded-full text-sm bg-gray-800 text-gray-400" data-scenario="2" aria-label="シナリオ3" aria-pressed="false">シナリオ3</button>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+      <!-- Input Panel -->
+      <div class="bg-gray-900 rounded-2xl p-6 shadow-xl">
+        <h2 class="text-white font-bold text-lg mb-5">基本情報入力</h2>
+
+        <div class="space-y-4">
+          <!-- Current age -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label class="text-gray-300 text-sm font-semibold">現在の年齢</label>
+              <span class="text-blue-400 font-bold" id="lbl-age">35 歳</span>
+            </div>
+            <input type="range" id="inp-age" min="20" max="64" value="35" class="w-full" aria-label="現在の年齢" />
+          </div>
+
+          <!-- Retirement age -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label class="text-gray-300 text-sm font-semibold">退職予定年齢</label>
+              <span class="text-blue-400 font-bold" id="lbl-retire">65 歳</span>
+            </div>
+            <input type="range" id="inp-retire" min="55" max="75" value="65" class="w-full" aria-label="退職予定年齢" />
+          </div>
+
+          <!-- Annual income -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label class="text-gray-300 text-sm font-semibold">現在の年収</label>
+              <span class="text-blue-400 font-bold" id="lbl-income">500 万円</span>
+            </div>
+            <input type="range" id="inp-income" min="100" max="2000" step="50" value="500" class="w-full" aria-label="現在の年収" />
+          </div>
+
+          <!-- Pension type -->
+          <div>
+            <label class="text-gray-300 text-sm font-semibold block mb-2">年金種別</label>
+            <div class="flex gap-3">
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input type="radio" name="pension-type" value="kosei" checked class="accent-blue-500" />
+                <span class="text-sm text-gray-300">厚生年金（会社員）</span>
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input type="radio" name="pension-type" value="kokumin" class="accent-blue-500" />
+                <span class="text-sm text-gray-300">国民年金（自営業）</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Pension start age -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label class="text-gray-300 text-sm font-semibold">年金受給開始年齢</label>
+              <span class="text-blue-400 font-bold" id="lbl-pension-start">65 歳</span>
+            </div>
+            <input type="range" id="inp-pension-start" min="60" max="75" value="65" class="w-full" aria-label="年金受給開始年齢" />
+            <div id="pension-adjust-note" class="text-xs text-gray-500 mt-1"></div>
+          </div>
+
+          <!-- Current savings -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label class="text-gray-300 text-sm font-semibold">現在の貯蓄額</label>
+              <span class="text-blue-400 font-bold" id="lbl-savings">500 万円</span>
+            </div>
+            <input type="range" id="inp-savings" min="0" max="10000" step="100" value="500" class="w-full" aria-label="現在の貯蓄額" />
+          </div>
+
+          <!-- Monthly savings until retirement -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label class="text-gray-300 text-sm font-semibold">月々の積立額（退職まで）</label>
+              <span class="text-blue-400 font-bold" id="lbl-monthly-save">5 万円</span>
+            </div>
+            <input type="range" id="inp-monthly-save" min="0" max="50" step="1" value="5" class="w-full" aria-label="月々の積立額" />
+          </div>
+
+          <!-- Monthly living cost -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label class="text-gray-300 text-sm font-semibold">老後の月々生活費</label>
+              <span class="text-blue-400 font-bold" id="lbl-monthly-cost">25 万円</span>
+            </div>
+            <input type="range" id="inp-monthly-cost" min="10" max="60" step="1" value="25" class="w-full" aria-label="老後の月々生活費" />
+          </div>
+
+          <!-- Return rate -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label class="text-gray-300 text-sm font-semibold">運用利率（年率）</label>
+              <span class="text-blue-400 font-bold" id="lbl-rate">3.0 %</span>
+            </div>
+            <input type="range" id="inp-rate" min="0" max="8" step="0.5" value="3" class="w-full" aria-label="運用利率" />
+          </div>
+        </div>
+
+        <button onclick="calculate()" class="mt-6 w-full bg-blue-600 hover:bg-blue-500 text-white py-3 rounded-xl font-bold text-lg">シミュレーション実行</button>
+      </div>
+
+      <!-- Results Panel -->
+      <div class="space-y-4">
+        <!-- Pension amounts -->
+        <div class="bg-gray-900 rounded-2xl p-5 shadow-xl">
+          <h2 class="text-white font-bold text-lg mb-4">年金受給額（月額概算）</h2>
+          <div class="grid grid-cols-2 gap-3">
+            <div class="result-card bg-blue-950 rounded-xl p-4 text-center">
+              <div class="text-blue-400 text-xs mb-1">基礎年金（国民）</div>
+              <div id="r-kiso" class="text-2xl font-bold text-white">— 円</div>
+            </div>
+            <div class="result-card bg-green-950 rounded-xl p-4 text-center">
+              <div class="text-green-400 text-xs mb-1">厚生年金加算分</div>
+              <div id="r-kosei" class="text-2xl font-bold text-white">— 円</div>
+            </div>
+            <div class="result-card bg-purple-950 rounded-xl p-4 text-center col-span-2">
+              <div class="text-purple-400 text-xs mb-1">合計月額受給</div>
+              <div id="r-total-monthly" class="text-3xl font-bold text-white">— 円</div>
+            </div>
+            <div class="result-card bg-gray-800 rounded-xl p-3 text-center">
+              <div class="text-gray-400 text-xs mb-1">年金調整率</div>
+              <div id="r-adjust" class="text-lg font-bold text-yellow-400">—</div>
+            </div>
+            <div class="result-card bg-gray-800 rounded-xl p-3 text-center">
+              <div class="text-gray-400 text-xs mb-1">退職時資産</div>
+              <div id="r-retire-asset" class="text-lg font-bold text-cyan-400">— 万円</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Depletion result -->
+        <div class="bg-gray-900 rounded-2xl p-5 shadow-xl">
+          <h2 class="text-white font-bold text-lg mb-4">資産枯渇シミュレーション</h2>
+          <div id="depletion-result" class="text-center py-4">
+            <div class="text-gray-500">上記でシミュレーション実行してください</div>
+          </div>
+        </div>
+
+        <!-- Scenario comparison -->
+        <div class="bg-gray-900 rounded-2xl p-5 shadow-xl">
+          <h2 class="text-white font-bold text-lg mb-3">シナリオ比較</h2>
+          <div id="scenario-compare" class="text-gray-500 text-sm text-center py-2">シナリオを複数実行すると比較表示</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Chart -->
+    <div class="bg-gray-900 rounded-2xl p-6 shadow-xl mb-6">
+      <h2 class="text-white font-bold text-lg mb-4">資産推移グラフ</h2>
+      <canvas id="chart-canvas" width="900" height="350" aria-label="資産推移折れ線グラフ" role="img"></canvas>
+    </div>
+
+    <!-- Table -->
+    <div class="bg-gray-900 rounded-2xl p-6 shadow-xl">
+      <h2 class="text-white font-bold text-lg mb-4">年齢別資産テーブル</h2>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm" id="asset-table">
+          <thead><tr class="text-gray-400 text-xs border-b border-gray-700">
+            <th class="py-2 pr-4 text-left">年齢</th>
+            <th class="py-2 pr-4 text-right">年初資産</th>
+            <th class="py-2 pr-4 text-right">年金収入</th>
+            <th class="py-2 pr-4 text-right">生活費</th>
+            <th class="py-2 text-right">年末資産</th>
+          </tr></thead>
+          <tbody id="table-body" class="text-gray-300"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function escapeHtml(s) {
+      const d = document.createElement('div'); d.textContent = String(s); return d.innerHTML;
+    }
+    function fmt(n) {
+      return Math.round(n).toLocaleString('ja-JP');
+    }
+
+    // Slider labels
+    const sliders = [
+      ['inp-age', 'lbl-age', v => `${v} 歳`],
+      ['inp-retire', 'lbl-retire', v => `${v} 歳`],
+      ['inp-income', 'lbl-income', v => `${v} 万円`],
+      ['inp-pension-start', 'lbl-pension-start', v => `${v} 歳`],
+      ['inp-savings', 'lbl-savings', v => `${v} 万円`],
+      ['inp-monthly-save', 'lbl-monthly-save', v => `${v} 万円`],
+      ['inp-monthly-cost', 'lbl-monthly-cost', v => `${v} 万円`],
+      ['inp-rate', 'lbl-rate', v => `${parseFloat(v).toFixed(1)} %`],
+    ];
+
+    sliders.forEach(([id, lbl, fn]) => {
+      const el = document.getElementById(id);
+      const lblEl = document.getElementById(lbl);
+      el.addEventListener('input', () => { lblEl.textContent = fn(el.value); updateAdjustNote(); });
+    });
+
+    function updateAdjustNote() {
+      const pensionStart = parseInt(document.getElementById('inp-pension-start').value);
+      const diff = pensionStart - 65;
+      let note = '';
+      if (diff === 0) note = '標準（65歳受給）';
+      else if (diff < 0) note = `繰上げ受給: ${Math.abs(diff * 0.4).toFixed(1)}% 減額`;
+      else note = `繰下げ受給: ${(diff * 0.7).toFixed(1)}% 増額`;
+      document.getElementById('pension-adjust-note').textContent = note;
+    }
+    updateAdjustNote();
+
+    const scenarios = [{}, {}, {}];
+    let currentScenario = 0;
+
+    document.querySelectorAll('.scenario-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.getAttribute('data-scenario'));
+        currentScenario = idx;
+        document.querySelectorAll('.scenario-tab').forEach(b => {
+          b.classList.toggle('active', b === btn);
+          b.classList.toggle('bg-blue-900', b === btn);
+          b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+        });
+      });
+    });
+
+    function getInputs() {
+      return {
+        age: parseInt(document.getElementById('inp-age').value),
+        retire: parseInt(document.getElementById('inp-retire').value),
+        income: parseInt(document.getElementById('inp-income').value),
+        pensionType: document.querySelector('input[name="pension-type"]:checked').value,
+        pensionStart: parseInt(document.getElementById('inp-pension-start').value),
+        savings: parseInt(document.getElementById('inp-savings').value),
+        monthlySave: parseInt(document.getElementById('inp-monthly-save').value),
+        monthlyCost: parseInt(document.getElementById('inp-monthly-cost').value),
+        rate: parseFloat(document.getElementById('inp-rate').value) / 100,
+      };
+    }
+
+    function calcPension(inputs) {
+      // Kiso nenkin (national pension): max ~66,250円/month (2024) * (納付月数/480)
+      const workYears = Math.max(0, inputs.retire - inputs.age);
+      const payMonths = Math.min(480, workYears * 12 + 240); // assume some previous payments
+      const kisoMonthly = Math.round(66250 * (payMonths / 480));
+
+      // Kosei nenkin: avg standard monthly salary * 5.481/1000 * months
+      let koseiMonthly = 0;
+      if (inputs.pensionType === 'kosei') {
+        const avgSalary = inputs.income * 10000 / 12;
+        const koseiMonths = workYears * 12;
+        koseiMonthly = Math.round(avgSalary * 5.481 / 1000 * koseiMonths);
+      }
+
+      // Adjustment for early/late start
+      const diff = inputs.pensionStart - 65;
+      let adjustRate = 1.0;
+      if (diff < 0) adjustRate = 1 - Math.abs(diff) * 0.004 * 12; // -0.4%/month繰上げ
+      else if (diff > 0) adjustRate = 1 + diff * 0.007 * 12;      // +0.7%/month繰下げ
+      adjustRate = Math.max(0.24, Math.min(1.84, adjustRate));
+
+      return {
+        kiso: Math.round(kisoMonthly * adjustRate),
+        kosei: Math.round(koseiMonthly * adjustRate),
+        total: Math.round((kisoMonthly + koseiMonthly) * adjustRate),
+        adjustRate
+      };
+    }
+
+    function simulate(inputs, pension) {
+      // Asset at retirement
+      const yearsToRetire = Math.max(0, inputs.retire - inputs.age);
+      let asset = inputs.savings * 10000;
+      for (let y = 0; y < yearsToRetire; y++) {
+        asset = asset * (1 + inputs.rate) + inputs.monthlySave * 10000 * 12;
+      }
+
+      const retireAsset = asset;
+      const rows = [];
+      let depleteAge = null;
+
+      for (let age = inputs.retire; age <= 110; age++) {
+        const rowStart = asset;
+        const pensionIncome = age >= inputs.pensionStart ? pension.total * 12 : 0;
+        const living = inputs.monthlyCost * 10000 * 12;
+        asset = asset * (1 + inputs.rate) + pensionIncome - living;
+
+        rows.push({ age, start: rowStart, pension: pensionIncome, living, end: asset });
+
+        if (asset <= 0 && !depleteAge) {
+          depleteAge = age;
+          break;
+        }
+        if (age > 105) break;
+      }
+
+      return { retireAsset, rows, depleteAge };
+    }
+
+    function renderChart(scenariosData) {
+      const canvas = document.getElementById('chart-canvas');
+      const ctx = canvas.getContext('2d');
+      const W = canvas.width, H = canvas.height;
+      const PAD = { l: 70, r: 30, t: 20, b: 40 };
+
+      ctx.clearRect(0, 0, W, H);
+
+      // Background
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(0, 0, W, H);
+
+      if (scenariosData.length === 0) return;
+
+      // Find range
+      const allRows = scenariosData.flatMap(s => s.rows);
+      const allAges = allRows.map(r => r.age);
+      const allAssets = allRows.map(r => r.end);
+      const minAge = Math.min(...allAges);
+      const maxAge = Math.max(...allAges);
+      const maxAsset = Math.max(...allAssets, 0);
+      const minAsset = Math.min(...allAssets, 0);
+
+      const scX = x => PAD.l + (x - minAge) / (maxAge - minAge || 1) * (W - PAD.l - PAD.r);
+      const scY = y => PAD.t + (1 - (y - minAsset) / (maxAsset - minAsset || 1)) * (H - PAD.t - PAD.b);
+
+      // Grid
+      ctx.strokeStyle = '#374151';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 5; i++) {
+        const y = PAD.t + i * (H - PAD.t - PAD.b) / 5;
+        ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(W - PAD.r, y); ctx.stroke();
+        const val = maxAsset - i * (maxAsset - minAsset) / 5;
+        ctx.fillStyle = '#9ca3af';
+        ctx.font = '11px sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText((val / 10000).toFixed(0) + '万', PAD.l - 5, y + 4);
+      }
+
+      // Zero line
+      if (minAsset < 0 && maxAsset > 0) {
+        ctx.strokeStyle = '#ef4444';
+        ctx.setLineDash([4, 4]);
+        const y0 = scY(0);
+        ctx.beginPath(); ctx.moveTo(PAD.l, y0); ctx.lineTo(W - PAD.r, y0); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      const colors = ['#3b82f6', '#10b981', '#f59e0b'];
+      const labels = ['シナリオ1', 'シナリオ2', 'シナリオ3'];
+
+      scenariosData.forEach((sd, si) => {
+        ctx.strokeStyle = colors[si];
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        sd.rows.forEach((r, i) => {
+          const x = scX(r.age), y = scY(r.end);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        // Legend
+        ctx.fillStyle = colors[si];
+        ctx.fillRect(PAD.l + si * 120, H - PAD.b + 12, 16, 3);
+        ctx.fillStyle = '#d1d5db';
+        ctx.font = '11px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(labels[si], PAD.l + si * 120 + 20, H - PAD.b + 18);
+      });
+
+      // X axis labels
+      ctx.fillStyle = '#9ca3af';
+      ctx.font = '11px sans-serif';
+      for (let age = Math.ceil(minAge / 5) * 5; age <= maxAge; age += 5) {
+        const x = scX(age);
+        ctx.textAlign = 'center';
+        ctx.fillText(age + '歳', x, H - PAD.b + 15);
+      }
+    }
+
+    function calculate() {
+      const inputs = getInputs();
+      const pension = calcPension(inputs);
+      const sim = simulate(inputs, pension);
+
+      // Update pension display
+      document.getElementById('r-kiso').textContent = fmt(pension.kiso) + ' 円';
+      document.getElementById('r-kosei').textContent = fmt(pension.kosei) + ' 円';
+      document.getElementById('r-total-monthly').textContent = fmt(pension.total) + ' 円';
+      document.getElementById('r-adjust').textContent = (pension.adjustRate * 100).toFixed(1) + '%';
+      document.getElementById('r-retire-asset').textContent = fmt(sim.retireAsset / 10000) + ' 万円';
+
+      // Depletion result
+      const dr = document.getElementById('depletion-result');
+      if (sim.depleteAge) {
+        dr.innerHTML = `
+          <div class="text-red-400 text-5xl font-bold mb-2">${escapeHtml(sim.depleteAge)} 歳</div>
+          <div class="text-red-300 text-sm">で資産が枯渇します</div>
+          <div class="text-gray-400 text-xs mt-2">月収支: 年金 ${escapeHtml(fmt(pension.total))}円 − 生活費 ${escapeHtml(fmt(inputs.monthlyCost * 10000))}円 = <span class="${pension.total - inputs.monthlyCost * 10000 >= 0 ? 'text-green-400' : 'text-red-400'}">${escapeHtml(fmt(pension.total - inputs.monthlyCost * 10000))}円</span></div>
+        `;
+      } else {
+        dr.innerHTML = `
+          <div class="text-green-400 text-3xl font-bold mb-2">105歳以上まで資産維持</div>
+          <div class="text-green-300 text-sm">シミュレーション期間内に枯渇しません</div>
+          <div class="text-gray-400 text-xs mt-2">月次余剰: ${escapeHtml(fmt(pension.total - inputs.monthlyCost * 10000))}円</div>
+        `;
+      }
+
+      // Table
+      const tbody = document.getElementById('table-body');
+      tbody.innerHTML = '';
+      sim.rows.forEach(row => {
+        const tr = document.createElement('tr');
+        tr.className = 'border-b border-gray-800 ' + (row.end <= 0 ? 'bg-red-950' : '');
+        tr.innerHTML = `
+          <td class="py-1.5 pr-4 text-gray-300">${escapeHtml(row.age)}歳</td>
+          <td class="py-1.5 pr-4 text-right font-mono text-gray-300">${escapeHtml(fmt(row.start / 10000))}万</td>
+          <td class="py-1.5 pr-4 text-right font-mono text-green-400">${row.pension > 0 ? escapeHtml(fmt(row.pension / 10000)) + '万' : '—'}</td>
+          <td class="py-1.5 pr-4 text-right font-mono text-red-400">-${escapeHtml(fmt(row.living / 10000))}万</td>
+          <td class="py-1.5 text-right font-mono font-bold ${row.end <= 0 ? 'text-red-400' : 'text-white'}">${escapeHtml(fmt(row.end / 10000))}万</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      // Save scenario
+      scenarios[currentScenario] = { inputs, pension, sim };
+
+      // Render chart with all available scenarios
+      const scenariosData = scenarios.filter(s => s.sim).map(s => s.sim);
+      renderChart(scenariosData);
+
+      // Scenario compare
+      updateScenarioCompare();
+    }
+
+    function updateScenarioCompare() {
+      const filled = scenarios.filter((s, i) => s.sim);
+      if (filled.length < 2) {
+        document.getElementById('scenario-compare').textContent = 'シナリオを複数実行すると比較表示';
+        return;
+      }
+      const labels = ['1', '2', '3'];
+      let html = '<div class="overflow-x-auto"><table class="w-full text-xs"><thead><tr class="text-gray-400 border-b border-gray-700">';
+      html += '<th class="py-1 text-left">項目</th>';
+      scenarios.forEach((s, i) => {
+        if (s.sim) html += `<th class="py-1 text-right">S${escapeHtml(labels[i])}</th>`;
+      });
+      html += '</tr></thead><tbody>';
+
+      const rows2 = [
+        ['月額年金', s => fmt(s.pension.total) + '円'],
+        ['退職時資産', s => fmt(s.sim.retireAsset / 10000) + '万'],
+        ['資産枯渇', s => s.sim.depleteAge ? s.sim.depleteAge + '歳' : '105歳超'],
+      ];
+      rows2.forEach(([label, fn]) => {
+        html += `<tr class="border-b border-gray-800"><td class="py-1 text-gray-400">${escapeHtml(label)}</td>`;
+        scenarios.forEach(s => {
+          if (s.sim) html += `<td class="py-1 text-right text-white">${escapeHtml(fn(s))}</td>`;
+        });
+        html += '</tr>';
+      });
+      html += '</tbody></table></div>';
+      document.getElementById('scenario-compare').innerHTML = html;
+    }
+
+    // Initial render
+    calculate();
+  </script>
+</body>
+</html>
